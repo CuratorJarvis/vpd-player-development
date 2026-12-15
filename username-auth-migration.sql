@@ -371,3 +371,76 @@ $$;
 
 revoke all on function public.vpd_claim_student_invite(text) from public, anon;
 grant execute on function public.vpd_claim_student_invite(text) to authenticated;
+
+
+-- Token status lookup used by the login page. It returns no player/account details.
+-- An unauthenticated visitor can only learn whether a random, high-entropy link
+-- is usable, already claimed, or inactive.
+grant usage on schema private to anon;
+
+create or replace function private.vpd_check_student_invite(p_token text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_invite public.student_invites%rowtype;
+  v_student public.students%rowtype;
+  v_uid uuid := auth.uid();
+begin
+  if p_token is null or length(p_token) < 32 or length(p_token) > 256 then
+    return 'invalid';
+  end if;
+
+  select * into v_invite
+  from public.student_invites i
+  where i.token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex')
+  limit 1;
+
+  if not found then return 'invalid'; end if;
+
+  select * into v_student
+  from public.students s
+  where s.id = v_invite.student_id;
+
+  if not found then return 'invalid'; end if;
+
+  if v_invite.claimed_at is not null or v_student.user_id is not null then
+    if v_uid is not null and (
+      v_student.user_id = v_uid
+      or (v_student.user_id is null and v_invite.claimed_by = v_uid)
+    ) then
+      return 'claimed_by_you';
+    end if;
+    return 'claimed';
+  end if;
+
+  if v_invite.revoked_at is not null or v_invite.expires_at <= now() then
+    return 'inactive';
+  end if;
+
+  if v_uid is not null and exists (
+    select 1 from public.students s where s.user_id = v_uid
+  ) then
+    return 'account_already_linked';
+  end if;
+
+  return 'available';
+end;
+$$;
+
+revoke all on function private.vpd_check_student_invite(text) from public, anon, authenticated;
+grant execute on function private.vpd_check_student_invite(text) to anon, authenticated;
+
+create or replace function public.vpd_check_student_invite(p_token text)
+returns text
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.vpd_check_student_invite(p_token);
+$$;
+
+revoke all on function public.vpd_check_student_invite(text) from public;
+grant execute on function public.vpd_check_student_invite(text) to anon, authenticated;
