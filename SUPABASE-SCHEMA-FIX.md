@@ -25,3 +25,8 @@ Player records are created through `public.vpd_create_student(...)`, an authenti
 ## One-account-per-player linking
 
 The `students.user_id` field is a single UUID and has a unique constraint, so a student row stores at most one linked account and an account can link to at most one player. Invitations are also limited to one active, unclaimed link per player by a partial unique index on `student_invites(student_id) WHERE claimed_at IS NULL AND revoked_at IS NULL`. The coach-only invite RPC revokes previous pending links before creating a replacement. Claiming locks the player row, re-checks the invite, and rejects an already-linked player. These rules are enforced by Postgres, not just the browser.
+
+
+## Used-invitation landing behavior
+
+The login page calls `public.vpd_check_student_invite(token)` before offering a claim button. It returns only a generic status (`available`, `claimed`, `claimed_by_you`, `inactive`, `invalid`, or `account_already_linked`) and never returns a player name or account identity. If another account has claimed the link, the app displays an explanatory modal, removes the invite query parameter, and leaves the visitor on their normal sign-in/post-login screen. The claim handler repeats this status check if a race occurs between page load and the click.
