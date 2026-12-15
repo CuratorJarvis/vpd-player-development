@@ -194,6 +194,27 @@ revoke insert on public.students from authenticated;
 alter table public.student_invites
   add column if not exists revoked_at timestamptz;
 
+-- Existing linked players cannot retain pending invites.
+update public.student_invites i
+set revoked_at = now()
+from public.students s
+where s.id = i.student_id
+  and s.user_id is not null
+  and i.claimed_at is null
+  and i.revoked_at is null;
+
+-- If legacy data has multiple pending invites, keep only the newest.
+with ranked as (
+  select id,
+         row_number() over (partition by student_id order by created_at desc, id desc) as rn
+  from public.student_invites
+  where claimed_at is null and revoked_at is null
+)
+update public.student_invites i
+set revoked_at = now()
+from ranked r
+where r.id = i.id and r.rn > 1;
+
 create unique index if not exists student_invites_one_active_per_student_uidx
   on public.student_invites(student_id)
   where claimed_at is null and revoked_at is null;
