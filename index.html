@@ -32,6 +32,38 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}header{height:70
 <section id="studentView" class="hidden"><div class="page-head"><div><div class="eyebrow">PLAYER DEVELOPMENT PORTAL</div><h1>Welcome, <span id="studentName">Player</span>.</h1><div class="sub">Your sessions, current focus and next steps — all in one place.</div></div><span class="tag green">Student view</span></div><div class="grid detail-grid"><div class="panel detail-stat"><span class="tiny muted">SESSIONS COMPLETED</span><b id="studentSessions">0</b></div><div class="panel detail-stat"><span class="tiny muted">ACTIVITIES COMPLETED</span><b id="studentDone">0</b></div><div class="panel detail-stat"><span class="tiny muted">ACTIVITIES OPEN</span><b id="studentOpen">0</b></div></div><div class="panel" style="margin-bottom:14px"><div class="section-head"><h2>Current areas to work on</h2></div><p id="studentFocusPreview" class="sub">Your coach will add your focus areas here.</p></div><div class="tabs" id="studentTabs"><button class="active" data-panel="sessions">My sessions</button><button data-panel="calendar">Calendar</button><button data-panel="activities">My activities</button><button data-panel="payments">Payments</button><button data-panel="profile">My profile</button></div><div id="studentContent" class="panel"></div><div id="inviteClaimBox" class="notice hidden"></div></section>
 <section id="pendingView" class="auth-wrap hidden"><div class="panel auth-card"><div class="eyebrow">STUDENT ACCESS</div><h1>You're signed in.</h1><p>Your account isn't linked to a player profile yet. If you're a student, ask your coach for a private invitation link. Open that link while signed in and join your player profile. If you're setting up VPD as the coach for the first time, use the coach setup button below.</p><div id="pendingUsername" class="tag"></div><div id="pendingInviteBox" class="hidden"></div><button id="coachBootstrapBtn" class="btn primary full" style="margin-top:16px">I'm the coach · first-time setup</button><button class="btn full" style="margin-top:9px" onclick="signOut()">Sign out</button></div></section>
 <section id="coachSetupView" class="auth-wrap hidden"><div class="panel auth-card"><div class="eyebrow">FIRST-TIME COACH SETUP</div><h1>Activate the coach account.</h1><p>Your new account currently has the default student role. After confirming your Supabase project is configured, run the one-time SQL below using your coach login email.</p><div class="notice warning">Do this only for the trusted coach account. This gives the account permission to manage the full player roster.</div><pre id="coachSql" style="white-space:pre-wrap;word-break:break-word;background:#0a1422;padding:12px;border-radius:12px;font-size:11px;color:#bce8a0"></pre><button id="copyCoachSql" class="btn primary full">Copy SQL</button><p class="tiny muted">Supabase Dashboard → SQL Editor → New query → paste and run. Then sign out and sign in again.</p></div></section>
+
+<section id="adminView" class="hidden">
+ <div class="page-head"><div><div class="eyebrow">VPD ADMINISTRATION</div><h1>Account control centre.</h1><div class="sub">Find usernames and restore coach or student access.</div></div><span class="tag blue">Administrator</span></div>
+ <div class="grid stats">
+  <div class="panel stat-card"><div class="stat-label">TOTAL ACCOUNTS</div><div id="adminAccountCount" class="stat-value">—</div><div class="stat-foot">Coach + student logins</div></div>
+  <div class="panel stat-card"><div class="stat-label">COACH ACCOUNTS</div><div id="adminCoachCount" class="stat-value">—</div><div class="stat-foot">Staff access</div></div>
+  <div class="panel stat-card"><div class="stat-label">STUDENT ACCOUNTS</div><div id="adminStudentCount" class="stat-value">—</div><div class="stat-foot">Player access</div></div>
+ </div>
+ <div class="panel" style="margin-top:18px">
+  <div class="section-head"><div><h2>Accounts</h2><div class="sub">Usernames are visible to you. Passwords are never retrievable.</div></div><button class="btn" id="adminRefreshBtn">Refresh</button></div>
+  <div class="form-grid" style="margin-bottom:12px">
+   <div class="field"><label>SEARCH ACCOUNTS</label><input id="adminAccountSearch" placeholder="Name, username or player…"></div>
+   <div class="field"><label>ACCOUNT TYPE</label><select id="adminRoleFilter"><option value="all">All accounts</option><option value="coach">Coaches</option><option value="student">Students</option></select></div>
+  </div>
+  <div id="adminAccountsList" class="activity-list"><div class="empty">Loading accounts…</div></div>
+ </div>
+ <p class="tiny muted" style="margin-top:12px">A password reset issues a temporary password. The user must choose a new private password the next time they sign in.</p>
+</section>
+<section id="forcedPasswordView" class="auth-wrap hidden">
+ <div class="panel auth-card"><div class="eyebrow">ACCOUNT SECURITY</div><h1>Choose your own password.</h1>
+  <p>Your administrator restored your account with a temporary password. Set a new password before continuing into VPD.</p>
+  <div class="notice warning">This step is required. Your temporary password should not be reused.</div>
+  <div id="forcedPasswordNotice"></div>
+  <form id="forcedPasswordForm">
+   <div class="field"><label>NEW PASSWORD</label><input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"></div>
+   <div class="field"><label>CONFIRM NEW PASSWORD</label><input type="password" name="confirm_password" required minlength="8" maxlength="128" autocomplete="new-password"></div>
+   <button type="submit" id="forcedPasswordSubmit" class="btn primary full">Save new password</button>
+  </form>
+  <button class="btn full" style="margin-top:10px" type="button" onclick="signOut()">Sign out</button>
+ </div>
+</section>
+
 </main>
 <nav id="bottomNav" class="bottom-nav hidden"><button class="active" data-view="dashboard" id="navDashboard"><span>▦</span>Dashboard</button><button data-view="players" id="navPlayers"><span>♙</span>Players</button><button data-view="calendar" id="navCalendar"><span>▦</span>Calendar</button><button data-view="mywork" id="navWork"><span>✓</span>My work</button><button data-view="profile" id="navProfile"><span>◉</span>Profile</button></nav>
 <div id="modal" class="modal"><div class="sheet"><div class="sheet-head"><h2 id="modalTitle">Add player</h2><button class="close" id="modalClose">✕</button></div><div id="modalBody"></div></div></div>
@@ -48,13 +80,130 @@ const validUsername=value=>/^[a-z0-9][a-z0-9._-]{2,23}$/.test(value);
 const authAliasFor=value=>`${normaliseUsername(value)}@${AUTH_ALIAS_DOMAIN}`;
 const today=()=>new Date().toLocaleDateString('en-CA');const localDateTime=(value=Date.now())=>{const d=new Date(value);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};const fmtDate=d=>d?new Date(d).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'—';const fmtDateTime=d=>d?new Date(d).toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'—';const money=(n,c='INR')=>`${CURRENCY[c]||c+' '}${Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(window.vpdToastTimer);window.vpdToastTimer=setTimeout(()=>$('toast').style.display='none',3200)}
-function showOnly(id){['authView','setupView','coachView','studentView','pendingView','coachSetupView'].forEach(v=>$(v).classList.toggle('hidden',v!==id));$('bottomNav').classList.toggle('hidden',!['coachView','studentView'].includes(id));$('signOutBtn').classList.toggle('hidden',!user)}
+function showOnly(id){['authView','setupView','coachView','studentView','pendingView','coachSetupView','adminView','forcedPasswordView'].forEach(v=>$(v).classList.toggle('hidden',v!==id));$('bottomNav').classList.toggle('hidden',!['coachView','studentView'].includes(id));$('signOutBtn').classList.toggle('hidden',!user)}
 function openModal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;$('modal').classList.add('open')};function closeModal(){if(recoveryCodeAwaitingSave)return;$('modal').classList.remove('open')};$('modalClose').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal()});
 function notice(el,msg,kind=''){el.innerHTML=`<div class="notice ${kind}">${msg}</div>`}
 function authMode(signup){isSignup=signup;$('authTitle').textContent=signup?'Create your VPD account.':'Welcome back.';$('authDescription').textContent=signup?'Choose a username and password. No email address or phone number is required.':'Sign in with your VPD username and password.';$('nameField').classList.toggle('hidden',!signup);$('authSubmit').textContent=signup?'Create account':'Sign in';$('authSwitchText').textContent=signup?'Already have an account?':'New to VPD?';$('authSwitch').textContent=signup?'Sign in':'Create account';$('authPassword').autocomplete=signup?'new-password':'current-password';$('forgotPasswordBtn').classList.toggle('hidden',signup);}
 $('authSwitch').onclick=()=>authMode(!isSignup);$('authUsername').addEventListener('input',()=>{const pos=$('authUsername').selectionStart;$('authUsername').value=normaliseUsername($('authUsername').value);$('authUsername').setSelectionRange(pos,pos)});$('authForm').addEventListener('submit',async e=>{e.preventDefault();const username=normaliseUsername($('authUsername').value),password=$('authPassword').value;if(!validUsername(username)){notice($('authNotice'),'Use 3–24 characters: lowercase letters, numbers, dots, underscores or hyphens. Start with a letter or number.','warning');return}try{$('authSubmit').disabled=true;$('authSubmit').innerHTML='<span class="spinner"></span>';if(isSignup){const {data,error}=await db.auth.signUp({email:authAliasFor(username),password,options:{data:{full_name:$('authName').value.trim(),username}}});if(error)throw error;if(!data.session){notice($('authNotice'),'Username signup is not ready yet. The Supabase project administrator must turn OFF email confirmation in Authentication → Sign In / Providers → Email, then try again. No verification email can be delivered for a username-only account.','warning')}else{user=data.user;await afterAuth()}}else{const {data,error}=await db.auth.signInWithPassword({email:authAliasFor(username),password});if(error)throw error;user=data.user;await afterAuth()}}catch(err){const rawCode=err.code||err.error_code||'';const rawMessage=String(err.message||'');const message=(rawCode==='email_provider_disabled'||/email signups are disabled/i.test(rawMessage))?'Supabase Email sign-in must stay ENABLED for VPD username accounts. In Supabase: Authentication → Sign In / Providers → Email: turn the Email provider ON, then turn Confirm email OFF. Save and retry. You do not need to enter or receive an email address.':(/already registered|duplicate key|unique constraint/i.test(rawMessage)?'That username is already in use. Choose another one.':(/invalid login credentials/i.test(rawMessage)?'Username or password is incorrect.':rawMessage));notice($('authNotice'),esc(message),'warning')}finally{$('authSubmit').disabled=false;$('authSubmit').textContent=isSignup?'Create account':'Sign in'}});
 $('signOutBtn').onclick=signOut;$('coachBootstrapBtn').onclick=showCoachBootstrap;async function signOut(){if(rt){await db.removeChannel(rt);rt=null}await db.auth.signOut();user=null;profile=null;students=[];selected=null;recoveryPromptCheckedFor=null;showOnly('authView');authMode(false)}
-async function afterAuth(){const {data,error}=await db.from('profiles').select('*').eq('id',user.id).single();if(error)throw error;profile=data;$('usernameChip').textContent=profile.username?'@'+profile.username:'';if(profile.role==='coach'){await loadCoach();showOnly('coachView')}else{const {data:s,error:se}=await db.from('students').select('*').eq('user_id',user.id).maybeSingle();if(se)throw se;if(!s){$('pendingUsername').textContent=profile.username?'@'+profile.username:'';showOnly('pendingView')}else{selected=s;await loadStudent();showOnly('studentView');subscribeRealtime()}}if(inviteToken&&profile.role==='student'){showInviteClaim()}await ensureRecoveryCodeProtection()}
+async function afterAuth(){
+ const {data,error}=await db.from('profiles').select('*').eq('id',user.id).single();
+ if(error)throw error;
+ profile=data;
+ $('usernameChip').textContent=profile.username?'@'+profile.username:'';
+ const {data:mustChange,error:resetError}=await db.rpc('vpd_has_pending_admin_password_change');
+ if(resetError)throw resetError;
+ if(mustChange){showOnly('forcedPasswordView');return}
+ if(profile.role==='admin'){await loadAdmin();showOnly('adminView')}
+ else if(profile.role==='coach'){await loadCoach();showOnly('coachView')}
+ else{
+  const {data:s,error:se}=await db.from('students').select('*').eq('user_id',user.id).maybeSingle();
+  if(se)throw se;
+  if(!s){$('pendingUsername').textContent=profile.username?'@'+profile.username:'';showOnly('pendingView')}
+  else{selected=s;await loadStudent();showOnly('studentView');subscribeRealtime()}
+ }
+ if(inviteToken&&profile.role==='student'){showInviteClaim()}
+ await ensureRecoveryCodeProtection()
+}
+
+
+let adminAccounts=[];
+async function callAdminApi(body){
+ const {data,error}=await db.functions.invoke('vpd-admin-account-management',{body});
+ if(error)throw new Error(error.message||'Administrator request failed.');
+ if(!data?.success)throw new Error(data?.message||'Administrator request failed.');
+ return data;
+}
+async function loadAdmin(){
+ $('adminAccountsList').innerHTML='<div class="empty">Loading accounts…</div>';
+ try{
+  const result=await callAdminApi({action:'list_accounts'});
+  adminAccounts=result.accounts||[];
+  $('adminAccountCount').textContent=adminAccounts.length;
+  $('adminCoachCount').textContent=adminAccounts.filter(a=>a.role==='coach').length;
+  $('adminStudentCount').textContent=adminAccounts.filter(a=>a.role==='student').length;
+  renderAdminAccounts();
+ }catch(error){
+  $('adminAccountsList').innerHTML='<div class="notice warning">'+esc(error.message)+'</div>';
+ }
+}
+function renderAdminAccounts(){
+ const q=String($('adminAccountSearch')?.value||'').trim().toLowerCase();
+ const role=$('adminRoleFilter')?.value||'all';
+ const list=adminAccounts.filter(a=>(role==='all'||a.role===role)&&[
+  a.username,a.full_name,a.role,a.linked_player?.name,a.linked_player?.origin_city
+ ].some(v=>String(v||'').toLowerCase().includes(q)));
+ $('adminAccountsList').innerHTML=list.length?list.map(account=>{
+  const joined=account.created_at?fmtDate(account.created_at):'';
+  const linked=account.linked_player?.name?'<small>Linked player: '+esc(account.linked_player.name)+(account.linked_player.origin_city?' · '+esc(account.linked_player.origin_city):'')+'</small>':'<small>No player profile linked</small>';
+  return '<div class="record"><div class="record-top"><div><h3>'+esc(account.full_name||'Unnamed account')+'</h3><div class="record-meta"><span>@'+esc(account.username)+'</span><span class="tag '+(account.role==='coach'?'blue':'green')+'">'+(account.role==='coach'?'Coach':'Student')+'</span>'+(joined?'<span>Joined '+joined+'</span>':'')+'</div>'+linked+'</div></div><div class="calendar-event-actions"><button type="button" class="btn" data-admin-copy="'+esc(account.username)+'">Copy username</button><button type="button" class="btn primary" data-admin-reset="'+esc(account.id)+'">Reset password</button></div></div>';
+ }).join(''):'<div class="empty">No matching accounts.</div>';
+}
+function showAdminResetConfirmation(account){
+ const body='<p>Issue a temporary password for <b>@'+esc(account.username)+'</b> ('+esc(account.full_name||account.role)+')?</p>'+
+ '<div class="notice warning">Their current password will stop working. They will be required to choose a new password at their next sign-in.</div>'+
+ '<button type="button" id="confirmAdminResetBtn" class="btn primary full">Issue temporary password</button>';
+ openModal('Restore account access',body);
+ $('confirmAdminResetBtn').onclick=async()=>{
+  const button=$('confirmAdminResetBtn');button.disabled=true;button.textContent='Resetting…';
+  try{
+   const result=await callAdminApi({action:'reset_password',user_id:account.id});
+   showAdminCredentials(result);
+   await loadAdmin();
+  }catch(error){
+   notice($('modalBody'),esc(error.message),'warning');
+  }
+ };
+}
+function showAdminCredentials(result){
+ const credentials='Username: '+result.account.username+'\nTemporary password: '+result.temporary_password;
+ const body='<div class="notice success">Temporary password created. It will be shown only in this screen.</div>'+
+ '<div class="field"><label>USERNAME</label><input readonly value="@'+esc(result.account.username)+'"></div>'+
+ '<div class="field"><label>TEMPORARY PASSWORD</label><input readonly id="adminTempPassword" value="'+esc(result.temporary_password)+'"></div>'+
+ '<button type="button" id="copyAdminCredentialsBtn" class="btn primary full">Copy username + temporary password</button>'+
+ '<p class="tiny muted" style="margin-top:12px">Give these details directly to the account owner. At their next sign-in, VPD will require them to set a new password before accessing the app.</p>';
+ openModal('Account access restored',body);
+ $('copyAdminCredentialsBtn').onclick=async()=>{
+  try{await navigator.clipboard.writeText(credentials);toast('Credentials copied. Share them privately.')}
+  catch{toast('Copy the username and password manually.')}
+ };
+}
+$('adminAccountsList').addEventListener('click',async event=>{
+ const copy=event.target.closest('[data-admin-copy]');
+ if(copy){
+  try{await navigator.clipboard.writeText(copy.dataset.adminCopy);toast('Username copied')}
+  catch{toast('@'+copy.dataset.adminCopy)}
+  return;
+ }
+ const reset=event.target.closest('[data-admin-reset]');
+ if(reset){
+  const account=adminAccounts.find(a=>a.id===reset.dataset.adminReset);
+  if(account)showAdminResetConfirmation(account);
+ }
+});
+$('adminAccountSearch').addEventListener('input',renderAdminAccounts);
+$('adminRoleFilter').addEventListener('change',renderAdminAccounts);
+$('adminRefreshBtn').onclick=loadAdmin;
+$('forcedPasswordForm').onsubmit=async event=>{
+ event.preventDefault();
+ const form=Object.fromEntries(new FormData(event.currentTarget));
+ if(form.password!==form.confirm_password){notice($('forcedPasswordNotice'),'The passwords do not match.','warning');return}
+ if(String(form.password).length<8||String(form.password).length>128){notice($('forcedPasswordNotice'),'Choose a password between 8 and 128 characters.','warning');return}
+ const button=$('forcedPasswordSubmit');button.disabled=true;button.textContent='Saving…';
+ try{
+  const {error}=await db.auth.updateUser({password:form.password});
+  if(error)throw error;
+  const {data,error:completeError}=await db.rpc('vpd_complete_pending_admin_password_change');
+  if(completeError||data!==true)throw(completeError||new Error('The password was changed, but the recovery step could not be completed. Refresh and try again.'));
+  notice($('forcedPasswordNotice'),'Password updated successfully. Loading your VPD account…','success');
+  user=(await db.auth.getUser()).data.user;
+  await afterAuth();
+ }catch(error){
+  notice($('forcedPasswordNotice'),esc(error.message),'warning');
+ }finally{
+  button.disabled=false;button.textContent='Save new password';
+ }
+};
 
 function presentRecoveryCode(code,description){
  if(typeof code!=='string'||!/^[a-f0-9]{64}$/i.test(code)){toast('The recovery code could not be created. Please try again.');return}
