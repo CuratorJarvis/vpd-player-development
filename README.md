@@ -18,6 +18,12 @@ The coach creates a private one-time invitation link for a player and sends it d
 
 VPD includes a shared in-app calendar. Coaches can schedule, reschedule and cancel sessions for any player, and mark sessions completed. Students see only their own sessions and activity due dates. The calendar reads directly from the same Supabase `sessions` and `activities` records used elsewhere in VPD; no separate Google account or duplicate event store is required.
 
+## Administrator account recovery
+
+One trusted profile can be promoted to `admin` by the project owner after the administrator username is confirmed. The admin dashboard lists coach and student usernames and linked player profiles. The administrator can issue a server-generated temporary password; users must choose a new password on their next sign-in. The admin Edge Function verifies the signed-in user's `profiles.role = 'admin'` on every request. Only usernames and account labels are listed; passwords are never retrievable.
+
+The `vpd-admin-account-management` Edge Function requires a valid user JWT and is deployed with JWT verification enabled. Its privileged Auth Admin client remains server-side.
+
 ## Account recovery
 
 On first sign-in, each user is prompted to generate a 64-character one-time recovery code. The raw code is shown once; only its SHA-256 hash is stored. Users should save it in a password manager or another secure place. The **Forgot password?** link on the sign-in page accepts the username, recovery code and a new password. A successful reset consumes that code; after signing in, the user should generate a fresh one from Profile.
@@ -34,11 +40,13 @@ Password changes are carried out by the `vpd-account-recovery` Edge Function usi
 4. Open VPD and create the coach account using a username, full name and strong password.
 5. On the pending-access screen choose **I'm the coach · first-time setup**. Copy the SQL and run it in Supabase SQL Editor, then sign out and sign in again.
 6. Deploy `supabase/functions/vpd-account-recovery/index.ts` as the `vpd-account-recovery` Edge Function with JWT verification disabled (the function validates the publishable key and recovery code itself). Supabase supplies the server-side secret key to the function environment automatically.
-7. Add players and send their private invitation links.
+7. Deploy `supabase/functions/vpd-admin-account-management/index.ts` as `vpd-admin-account-management` with JWT verification enabled.
+8. After confirming the administrator username, the project owner promotes that profile once with `update public.profiles set role = 'admin' where username = lower('ADMIN_USERNAME');`.
+9. Add players and send their private invitation links.
 
 ## Database setup
 
-For a fresh Supabase project, run `schema.sql`, then `username-auth-migration.sql`, then `coach-session-privacy-migration.sql`, then `calendar-migration.sql`, then `account-recovery-migration.sql`. The configured VPD project has already had all five applied. Do not rerun the privacy migration on the live project: it moves existing session observations before removing the old shared column.
+For a fresh Supabase project, run `schema.sql`, then `username-auth-migration.sql`, then `coach-session-privacy-migration.sql`, then `calendar-migration.sql`, then `account-recovery-migration.sql`, then `administrator-account-recovery-migration.sql`. The configured VPD project has had these migrations applied. Do not rerun the privacy migration on the live project: it moves existing session observations before removing the old shared column.
 
 The migration adds unique usernames, removes mandatory email fields from player/invite records, makes account creation require a username, and switches invitation claims to token-only verification.
 
