@@ -25,17 +25,17 @@ The coach creates a private one-time invitation link for a player and sends it d
 
 ## Database setup
 
-For a fresh Supabase project, run `schema.sql` first, then run `username-auth-migration.sql`. The configured VPD project has already had both applied. Do not rerun the migration on the live project unless you know you need to reconcile its schema.
+For a fresh Supabase project, run `schema.sql`, then `username-auth-migration.sql`, then `coach-session-privacy-migration.sql`. The configured VPD project has already had all three applied. Do not rerun the privacy migration on the live project: it moves existing session observations before removing the old shared column.
 
 The migration adds unique usernames, removes mandatory email fields from player/invite records, makes account creation require a username, and switches invitation claims to token-only verification.
 
 ## Security
 
-- All seven VPD tables use Row Level Security (RLS); anonymous users cannot access player data.
+- All VPD application tables use Row Level Security (RLS); anonymous users cannot access player data.
 - Coaches can manage only their own roster.
 - Students can access only the player profile linked to their account. The database enforces a one-to-one account/player link.
 - Only one active invitation can exist per player; a replacement invite revokes earlier unclaimed links. Claiming is serialized on the player record, so two accounts cannot race to claim different invite links.
-- Private coach notes are stored separately and never shown to students.
+- Player-level private notes and session-specific coach observations are stored separately from student-visible records; students cannot read either private-notes table.
 - Student activity updates are limited to progress status and their own reflection.
 - The browser uses only the public Supabase publishable key. Never put a service-role/secret key in website code.
 - VPD is online-first for shared records. The app shell may be cached, but synchronisation needs connectivity.
