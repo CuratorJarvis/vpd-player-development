@@ -188,3 +188,165 @@ grant execute on function public.vpd_create_student(
 
 -- Client inserts must go through the role-checking function above.
 revoke insert on public.students from authenticated;
+
+
+-- One account per player: maintain a single current, unclaimed invitation.
+alter table public.student_invites
+  add column if not exists revoked_at timestamptz;
+
+create unique index if not exists student_invites_one_active_per_student_uidx
+  on public.student_invites(student_id)
+  where claimed_at is null and revoked_at is null;
+
+create or replace function private.vpd_create_student_invite(p_student_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_student public.students%rowtype;
+  v_token text;
+  v_invite_id uuid;
+  v_expires_at timestamptz;
+begin
+  if v_uid is null then raise exception 'Sign in first' using errcode = '42501'; end if;
+  if not exists (
+    select 1 from public.profiles p where p.id = v_uid and p.role = 'coach'
+  ) then
+    raise exception 'Only the coach can create player invitations' using errcode = '42501';
+  end if;
+
+  -- Lock player first; claim logic takes locks in the same order.
+  select * into v_student
+  from public.students s
+  where s.id = p_student_id and s.coach_id = v_uid
+  for update;
+
+  if not found then raise exception 'Player not found in your roster'; end if;
+  if v_student.user_id is not null then
+    raise exception 'This player already has a linked VPD account. Only one account is allowed per player.';
+  end if;
+
+  -- Revoke all earlier unclaimed invitations (including expired ones).
+  update public.student_invites
+  set revoked_at = now()
+  where student_id = p_student_id
+    and claimed_at is null
+    and revoked_at is null;
+
+  v_token := encode(extensions.gen_random_bytes(32), 'hex');
+
+  insert into public.student_invites(student_id, coach_id, email, token_hash, expires_at)
+  values (
+    p_student_id, v_uid, null,
+    encode(extensions.digest(v_token, 'sha256'), 'hex'),
+    now() + interval '7 days'
+  )
+  returning id, expires_at into v_invite_id, v_expires_at;
+
+  return jsonb_build_object(
+    'token', v_token,
+    'invite_id', v_invite_id,
+    'student_id', p_student_id,
+    'expires_at', v_expires_at
+  );
+end;
+$$;
+
+revoke all on function private.vpd_create_student_invite(uuid) from public, anon, authenticated;
+grant execute on function private.vpd_create_student_invite(uuid) to authenticated;
+
+create or replace function public.vpd_create_student_invite(p_student_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.vpd_create_student_invite(p_student_id);
+$$;
+
+revoke all on function public.vpd_create_student_invite(uuid) from public, anon;
+grant execute on function public.vpd_create_student_invite(uuid) to authenticated;
+
+create or replace function private.vpd_claim_student_invite(p_token text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_invite public.student_invites%rowtype;
+  v_student public.students%rowtype;
+  v_updated integer;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if not exists (
+    select 1 from public.profiles p where p.id = auth.uid() and p.role = 'student'
+  ) then
+    raise exception 'Only a student account can claim a player invitation';
+  end if;
+  if p_token is null or length(p_token) < 32 or length(p_token) > 256 then
+    raise exception 'Invite is invalid, expired, revoked, or already used';
+  end if;
+
+  -- Locate player, then lock player before locking invitation to serialize
+  -- claims made through separate invite tokens for the same player.
+  select * into v_invite
+  from public.student_invites
+  where token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex')
+    and claimed_at is null and revoked_at is null and expires_at > now();
+  if not found then raise exception 'Invite is invalid, expired, revoked, or already used'; end if;
+
+  select * into v_student
+  from public.students s where s.id = v_invite.student_id
+  for update;
+  if not found then raise exception 'Player profile no longer exists'; end if;
+  if v_student.user_id is not null then
+    raise exception 'This player profile is already linked to a VPD account. Only one account is allowed per player.';
+  end if;
+
+  select * into v_invite
+  from public.student_invites
+  where id = v_invite.id
+    and token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex')
+    and claimed_at is null and revoked_at is null and expires_at > now()
+  for update;
+  if not found then
+    raise exception 'This invitation is no longer active. Ask your coach for a new link.';
+  end if;
+
+  update public.students set user_id = auth.uid(), updated_at = now()
+  where id = v_student.id and user_id is null;
+  get diagnostics v_updated = row_count;
+  if v_updated <> 1 then
+    raise exception 'This player profile is already linked to a VPD account. Only one account is allowed per player.';
+  end if;
+
+  update public.student_invites
+  set claimed_at = now(), claimed_by = auth.uid()
+  where id = v_invite.id and claimed_at is null and revoked_at is null;
+  get diagnostics v_updated = row_count;
+  if v_updated <> 1 then raise exception 'This invitation was already used or revoked.'; end if;
+  return true;
+exception
+  when unique_violation then
+    raise exception 'This VPD account is already linked to a different player profile.';
+end;
+$$;
+
+revoke all on function private.vpd_claim_student_invite(text) from public, anon, authenticated;
+grant execute on function private.vpd_claim_student_invite(text) to authenticated;
+
+create or replace function public.vpd_claim_student_invite(p_token text)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.vpd_claim_student_invite(p_token);
+$$;
+
+revoke all on function public.vpd_claim_student_invite(text) from public, anon;
+grant execute on function public.vpd_claim_student_invite(text) to authenticated;
