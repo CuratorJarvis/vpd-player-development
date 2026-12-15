@@ -12,7 +12,7 @@ Supabase Auth's password API currently requires an email or phone identifier. VP
 
 ## Invitations
 
-The coach creates a private one-time invitation link for a player and sends it directly to them (for example, by message). Links expire after seven days and can be claimed once. Invitations are not automatically emailed.
+The coach creates a private one-time invitation link for a player and sends it directly to them (for example, by message). A player profile can be linked to exactly one VPD account, and a VPD account can be linked to only one player. Only one active invite exists per player: generating a replacement revokes any earlier unused link. Links expire after seven days and can be claimed once. Invitations are not automatically emailed.
 
 ## Deploy
 
@@ -33,7 +33,8 @@ The migration adds unique usernames, removes mandatory email fields from player/
 
 - All seven VPD tables use Row Level Security (RLS); anonymous users cannot access player data.
 - Coaches can manage only their own roster.
-- Students can access only the player profile linked to their account.
+- Students can access only the player profile linked to their account. The database enforces a one-to-one account/player link.
+- Only one active invitation can exist per player; a replacement invite revokes earlier unclaimed links. Claiming is serialized on the player record, so two accounts cannot race to claim different invite links.
 - Private coach notes are stored separately and never shown to students.
 - Student activity updates are limited to progress status and their own reflection.
 - The browser uses only the public Supabase publishable key. Never put a service-role/secret key in website code.
