@@ -649,7 +649,7 @@ $('coachTasksList').addEventListener('click',async event=>{
 // Keep coach roster and selected player fresh while app is open; students receive realtime updates.
 function subscribeCoach(){if(rt)db.removeChannel(rt);const refresh=async()=>{await loadCoach();if(selected)await openStudent(selected.id)};rt=db.channel('vpd-coach-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'students'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'sessions'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'activities'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'payments'},refresh).subscribe()}
 // Coach account with the default student role must be elevated once from the Supabase SQL editor.
-const _afterAuth=afterAuth;afterAuth=async function(){await _afterAuth();if(profile?.role==='coach'){subscribeCoach()}else if(profile?.role!=='student'){showOnly('pendingView')}};
+const _afterAuth=afterAuth;afterAuth=async function(){await _afterAuth();if(profile?.role==='coach'){subscribeCoach()}else if(profile?.role==='admin'){return}else if(profile?.role!=='student'){showOnly('pendingView')}};
 // If account is unlinked and this is the first account, present the one-time coach bootstrap instruction.
 const originalAfter=afterAuth; // preserve flow
 const authListener=db?.auth;
