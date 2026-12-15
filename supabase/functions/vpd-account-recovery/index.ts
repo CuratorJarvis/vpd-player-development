@@ -1,4 +1,3 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
 import { withSupabase } from "npm:@supabase/server@1";
 
 const allowedOrigin = "https://curatorjarvis.github.io";
@@ -25,21 +24,7 @@ async function sha256(value: string) {
   return hex(new Uint8Array(digest));
 }
 
-function getSecretKey() {
-  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (legacy) return legacy;
-
-  const raw = Deno.env.get("SUPABASE_SECRET_KEYS");
-  if (!raw) return null;
-  try {
-    const keys = JSON.parse(raw);
-    return typeof keys.default === "string" ? keys.default : null;
-  } catch {
-    return null;
-  }
-}
-
-const handler = withSupabase({ auth: "publishable" }, async (req: Request) => {
+const handler = withSupabase({ auth: "publishable" }, async (req: Request, ctx) => {
   if (req.method !== "POST") return json({ success: false, message: "Request not supported." }, 405);
 
   const origin = req.headers.get("origin");
@@ -65,16 +50,11 @@ const handler = withSupabase({ auth: "publishable" }, async (req: Request) => {
     return json({ success: false, message: "We couldn't verify those recovery details. Check them or ask your coach for a new recovery code." }, 400);
   }
 
-  const url = Deno.env.get("SUPABASE_URL");
-  const secretKey = getSecretKey();
-  if (!url || !secretKey) {
-    console.error("VPD account recovery is missing server configuration.");
+  const admin = ctx.supabaseAdmin;
+  if (!admin) {
+    console.error("VPD account recovery admin client is unavailable.");
     return json({ success: false, message: "Account recovery is temporarily unavailable. Contact your VPD coach." }, 503);
   }
-
-  const admin = createClient(url, secretKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
 
   const reservationId = crypto.randomUUID();
   const codeHash = await sha256(recoveryCode);
