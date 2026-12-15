@@ -51,7 +51,41 @@ function authMode(signup){isSignup=signup;$('authTitle').textContent=signup?'Cre
 $('authSwitch').onclick=()=>authMode(!isSignup);$('authUsername').addEventListener('input',()=>{const pos=$('authUsername').selectionStart;$('authUsername').value=normaliseUsername($('authUsername').value);$('authUsername').setSelectionRange(pos,pos)});$('authForm').addEventListener('submit',async e=>{e.preventDefault();const username=normaliseUsername($('authUsername').value),password=$('authPassword').value;if(!validUsername(username)){notice($('authNotice'),'Use 3–24 characters: lowercase letters, numbers, dots, underscores or hyphens. Start with a letter or number.','warning');return}try{$('authSubmit').disabled=true;$('authSubmit').innerHTML='<span class="spinner"></span>';if(isSignup){const {data,error}=await db.auth.signUp({email:authAliasFor(username),password,options:{data:{full_name:$('authName').value.trim(),username}}});if(error)throw error;if(!data.session){notice($('authNotice'),'Username signup is not ready yet. The Supabase project administrator must turn OFF email confirmation in Authentication → Sign In / Providers → Email, then try again. No verification email can be delivered for a username-only account.','warning')}else{user=data.user;await afterAuth()}}else{const {data,error}=await db.auth.signInWithPassword({email:authAliasFor(username),password});if(error)throw error;user=data.user;await afterAuth()}}catch(err){const rawCode=err.code||err.error_code||'';const rawMessage=String(err.message||'');const message=(rawCode==='email_provider_disabled'||/email signups are disabled/i.test(rawMessage))?'Supabase Email sign-in must stay ENABLED for VPD username accounts. In Supabase: Authentication → Sign In / Providers → Email: turn the Email provider ON, then turn Confirm email OFF. Save and retry. You do not need to enter or receive an email address.':(/already registered|duplicate key|unique constraint/i.test(rawMessage)?'That username is already in use. Choose another one.':(/invalid login credentials/i.test(rawMessage)?'Username or password is incorrect.':rawMessage));notice($('authNotice'),esc(message),'warning')}finally{$('authSubmit').disabled=false;$('authSubmit').textContent=isSignup?'Create account':'Sign in'}});
 $('signOutBtn').onclick=signOut;$('coachBootstrapBtn').onclick=showCoachBootstrap;async function signOut(){if(rt){await db.removeChannel(rt);rt=null}await db.auth.signOut();user=null;profile=null;students=[];selected=null;showOnly('authView');authMode(false)}
 async function afterAuth(){const {data,error}=await db.from('profiles').select('*').eq('id',user.id).single();if(error)throw error;profile=data;$('usernameChip').textContent=profile.username?'@'+profile.username:'';if(profile.role==='coach'){await loadCoach();showOnly('coachView')}else{const {data:s,error:se}=await db.from('students').select('*').eq('user_id',user.id).maybeSingle();if(se)throw se;if(!s){$('pendingUsername').textContent=profile.username?'@'+profile.username:'';showOnly('pendingView')}else{selected=s;await loadStudent();showOnly('studentView');subscribeRealtime()}}if(inviteToken&&profile.role==='student'){showInviteClaim()}}
-async function init(){if(!configured){showOnly('setupView');return}db=createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});const {data}=await db.auth.getSession();if(data.session){user=data.session.user;try{await afterAuth()}catch(e){notice($('authNotice'),esc(e.message),'warning');showOnly('authView')}}else{showOnly('authView');authMode(false)}db.auth.onAuthStateChange(async(event,session)=>{if(event==='SIGNED_IN'&&session?.user){user=session.user;try{await afterAuth()}catch(e){showOnly('authView');notice($('authNotice'),esc(e.message),'warning')}}if(event==='SIGNED_OUT'){user=null;showOnly('authView')}})}
+async function init(){
+ if(!configured){showOnly('setupView');return}
+ db=createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ const {data}=await db.auth.getSession();
+ if(inviteToken){
+  // Check the token before presenting the claim action. The status RPC reveals no
+  // player name or account identity, only whether this link can still be used.
+  await inspectInviteStatus();
+ }
+ if(data.session){
+  user=data.session.user;
+  try{await afterAuth()}catch(e){notice($('authNotice'),esc(e.message),'warning');showOnly('authView')}
+ }else{
+  showOnly('authView');
+  authMode(false);
+ }
+ showInviteStatusPopup();
+ db.auth.onAuthStateChange(async(event,session)=>{
+  if(event==='SIGNED_IN'&&session?.user){
+   user=session.user;
+   try{
+    await afterAuth();
+    showInviteStatusPopup();
+   }catch(e){
+    showOnly('authView');
+    notice($('authNotice'),esc(e.message),'warning');
+   }
+  }
+  if(event==='SIGNED_OUT'){
+   user=null;
+   profile=null;
+   showOnly('authView');
+  }
+ });
+}
 function showCoachBootstrap(){const uid=user?.id;if(!uid){toast('Sign in again and retry.');return}$('coachSql').textContent=`update public.profiles\nset role = 'coach'\nwhere id = '${uid}'::uuid;`;showOnly('coachSetupView')}
 $('copyCoachSql').onclick=async()=>{try{await navigator.clipboard.writeText($('coachSql').textContent);toast('Coach setup SQL copied')}catch{toast('Select and copy the SQL text')}};
 async function loadCoach(){
@@ -100,6 +134,49 @@ function balanceSummary(sessions,payments){let currencies=[...new Set([...sessio
 function paymentCard(p){return `<div class="record"><div class="record-top"><div><h3>${money(p.amount,p.currency)}</h3><div class="record-meta"><span>${fmtDate(p.paid_on)}</span><span>${esc(p.method)}</span></div></div>${p.note?`<span class="tiny muted">${esc(p.note)}</span>`:''}</div></div>`}
 function paymentForm(){openModal('Record payment',`<form id="paymentForm"><div class="form-grid"><div class="field"><label>AMOUNT RECEIVED *</label><input name="amount" type="number" min="0.01" step="0.01" required></div><div class="field"><label>CURRENCY</label><select name="currency">${currencyOptions(selected.currency||'INR')}</select></div><div class="field"><label>PAYMENT DATE *</label><input type="date" name="paid_on" value="${today()}" required></div><div class="field"><label>METHOD</label><select name="method"><option>UPI</option><option>Cash</option><option>Bank transfer</option><option>Card</option><option>Other</option></select></div><div class="field fullspan"><label>LINK TO SESSION (OPTIONAL)</label><select name="session_id"><option value="">General payment</option>${detail.sessions.map(s=>`<option value="${s.id}">${esc(s.title)} · ${fmtDate(s.session_date)}</option>`).join('')}</select></div><div class="field fullspan"><label>NOTE</label><input name="note" placeholder="e.g. Advance for 4 sessions"></div></div><button class="btn primary full">Save payment</button></form>`);$('paymentForm').onsubmit=async e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.currentTarget));f.student_id=selected.id;f.amount=Number(f.amount);f.session_id=f.session_id||null;try{const {error}=await db.from('payments').insert(f);if(error)throw error;closeModal();await openStudent(selected.id);toast('Payment recorded')}catch(err){toast(err.message)}}}
 $('inviteStudentBtn').onclick=async()=>{if(selected?.user_id){toast('This player already has a linked VPD account. Only one account is allowed per player.');return}try{const {data,error}=await db.rpc('vpd_create_student_invite',{p_student_id:selected.id});if(error)throw error;const raw=data?.token;if(!raw)throw new Error('The invitation was created but no link token was returned. Refresh and try again.');let link=location.origin+location.pathname+'?invite='+raw;const html='<div class="notice success">A new private invitation link is ready. It expires in 7 days and can only be claimed once. Any previous unused link for this player has been invalidated.</div><p class="tiny muted">Send this link directly to the player. They can create their own VPD username and password; no email address is needed. Only one account can ever be linked to this player profile.</p><div class="invite-box" id="inviteLink">'+esc(link)+'</div><button class="btn primary full" style="margin-top:12px" id="copyInvite">Copy invite link</button>';openModal('Invite '+selected.name,html);$('copyInvite').onclick=async()=>{await navigator.clipboard.writeText(link);toast('Invite link copied')}}catch(e){toast(e.message)}};
+let inviteNoticeCode=null;
+function clearInviteParam(){
+ inviteToken=null;
+ history.replaceState({},'',location.pathname);
+}
+async function inspectInviteStatus(){
+ if(!inviteToken||!db)return;
+ const {data,error}=await db.rpc('vpd_check_student_invite',{p_token:inviteToken});
+ if(error){
+  console.warn('VPD could not pre-check invite status:',error.message);
+  return;
+ }
+ if(data==='claimed'){
+  inviteNoticeCode='claimed';
+  clearInviteParam();
+ }else if(data==='claimed_by_you'){
+  // The current account already owns this player profile; continue to its normal dashboard.
+  clearInviteParam();
+ }else if(data==='inactive'||data==='invalid'){
+  inviteNoticeCode='inactive';
+  clearInviteParam();
+ }else if(data==='account_already_linked'){
+  inviteNoticeCode='account_already_linked';
+  clearInviteParam();
+ }
+}
+function showInviteStatusPopup(){
+ if(!inviteNoticeCode)return;
+ const code=inviteNoticeCode;
+ inviteNoticeCode=null;
+ let title='Invitation unavailable';
+ let message='This invitation link is no longer active. Ask your coach for a new link.';
+ if(code==='claimed'){
+  title='Invitation already claimed';
+  message='This invitation has already been claimed by another account. Each player profile can only be linked to one VPD account. The link has been removed, and you can continue to the normal VPD screen.';
+ }else if(code==='account_already_linked'){
+  title='Your account is already linked';
+  message='Your VPD account is already connected to a player profile. One account can only be linked to one player. You have been returned to your normal VPD screen.';
+ }
+ const html='<div class="notice warning">'+esc(message)+'</div><button id="inviteStatusContinue" class="btn primary full">Continue to VPD</button>';
+ openModal(title,html);
+ $('inviteStatusContinue').onclick=closeModal;
+}
 function showInviteClaim(){ $('pendingInviteBox').classList.remove('hidden');$('pendingInviteBox').innerHTML=`<div class="notice success"><b>You've got a player invite.</b><br>This is a private one-time link. A player profile can only be linked to one VPD account. <button class="btn primary" id="claimInvite" style="margin-top:10px">Join player profile</button></div>`;$('claimInvite').onclick=async()=>{try{const {error}=await db.rpc('vpd_claim_student_invite',{p_token:inviteToken});if(error)throw error;inviteToken=null;history.replaceState({},'',location.pathname);toast('Player profile linked');await afterAuth()}catch(e){toast(e.message)}}}
 async function loadStudent(){const [{data:s,error:e1},{data:a,error:e2},{data:p,error:e3}]=await Promise.all([db.from('sessions').select('*').eq('student_id',selected.id).order('session_date',{ascending:false}),db.from('activities').select('*').eq('student_id',selected.id).order('created_at',{ascending:false}),db.from('payments').select('*').eq('student_id',selected.id).order('paid_on',{ascending:false})]);if(e1||e2||e3)throw(e1||e2||e3);detail={sessions:s||[],activities:a||[],payments:p||[]};$('studentName').textContent=selected.name.split(' ')[0];$('studentSessions').textContent=detail.sessions.length;$('studentDone').textContent=detail.activities.filter(x=>x.progress_status==='completed').length;$('studentOpen').textContent=detail.activities.filter(x=>x.progress_status!=='completed').length;renderStudent()}
 function renderStudent(){let html='';if(studentPanel==='sessions'){html=detail.sessions.length?detail.sessions.map(s=>sessionCard(s,false)).join(''):'<div class="empty">Your coach has not logged a session yet. Your session history will appear here.</div>'}if(studentPanel==='activities'){html=detail.activities.length?detail.activities.map(a=>`<div class="record"><div class="record-top"><div><h3>${esc(a.title)}</h3><div class="record-meta"><span class="tag ${a.progress_status==='completed'?'green':a.progress_status==='in_progress'?'blue':'warn'}">${a.progress_status.replace('_',' ')}</span>${a.due_date?`<span>Due ${fmtDate(a.due_date)}</span>`:''}<span>Priority: ${esc(a.priority)}</span></div></div></div>${a.instructions?`<p>${esc(a.instructions)}</p>`:''}${a.coach_feedback?`<p><b>Coach feedback:</b><br>${esc(a.coach_feedback)}</p>`:''}<div class="field" style="margin-top:11px"><label>YOUR UPDATE / REFLECTION</label><textarea id="studentNote-${a.id}" placeholder="Tell your coach how it went…">${esc(a.student_note||'')}</textarea></div><div class="task-status"><button class="btn ${a.progress_status==='assigned'?'primary':''}" data-progress="assigned" data-id="${a.id}">Not started</button><button class="btn ${a.progress_status==='in_progress'?'primary':''}" data-progress="in_progress" data-id="${a.id}">In progress</button><button class="btn ${a.progress_status==='completed'?'primary':''}" data-progress="completed" data-id="${a.id}">Completed ✓</button></div></div>`).join(''):'<div class="empty">No activities assigned yet. Your coach will add your next steps here.</div>'}if(studentPanel==='payments'){html=`<div class="section-head"><h2>Payment history</h2><span class="tag blue">Read only</span></div>${balanceSummary(detail.sessions,detail.payments)}`+(detail.payments.length?detail.payments.map(paymentCard).join(''):'<div class="empty">No payments have been logged yet.</div>')}if(studentPanel==='profile'){html=`<div class="section-head"><h2>Your player profile</h2><span class="tag green">${esc(selected.status)}</span></div><div class="record-meta">${selected.age?`<span>${selected.age} years old</span>`:''}<span>${esc(selected.player_level||'Player')}</span><span>VPD username: @${esc(profile.username||'')}</span></div><p><b>Development focus</b><br>${esc(selected.focus_areas||'Your coach has not added focus areas yet.')}</p><p class="tiny muted">For changes to your player details, contact your coach.</p>`}$('studentContent').innerHTML=html;$('studentContent').querySelectorAll('[data-progress]').forEach(b=>b.onclick=()=>updateProgress(b.dataset.id,b.dataset.progress))}
