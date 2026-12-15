@@ -103,7 +103,6 @@ async function afterAuth(){
   else{selected=s;await loadStudent();showOnly('studentView');subscribeRealtime()}
  }
  if(inviteToken&&profile.role==='student'){showInviteClaim()}
- await ensureRecoveryCodeProtection()
 }
 
 
