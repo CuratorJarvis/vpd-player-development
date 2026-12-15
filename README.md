@@ -12,7 +12,7 @@ Supabase Auth's password API currently requires an email or phone identifier. VP
 
 ## Invitations
 
-The coach creates a private one-time invitation link for a player and sends it directly to them (for example, by message). A player profile can be linked to exactly one VPD account, and a VPD account can be linked to only one player. Only one active invite exists per player: generating a replacement revokes any earlier unused link. Links expire after seven days and can be claimed once. Invitations are not automatically emailed.
+The coach creates a private one-time invitation link for a player and sends it directly to them (for example, by message). A player profile can be linked to exactly one VPD account, and a VPD account can be linked to only one player. Only one active invite exists per player: generating a replacement revokes any earlier unused link. Links expire after seven days and can be claimed once. If a claimed link is opened again, VPD shows an explanatory popup and removes the used token before returning to the normal sign-in flow. Invitations are not automatically emailed.
 
 ## Deploy
 
