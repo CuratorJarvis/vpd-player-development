@@ -41,7 +41,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}header{height:70
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const CFG=window.VPD_CONFIG||{};const configured=CFG.supabaseUrl?.startsWith('https://')&&CFG.supabaseAnonKey&&!CFG.supabaseAnonKey.includes('YOUR_');
 const $=id=>document.getElementById(id);const CURRENCY={INR:'₹',USD:'$',GBP:'£',EUR:'€',AED:'د.إ',SGD:'S$',AUD:'A$',CAD:'C$',JPY:'¥'};
-let db=null,user=null,profile=null,students=[],selected=null,detail={sessions:[],activities:[],payments:[],privateNotes:null},detailPanel='sessions',studentPanel='sessions',calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),calendarSelectedDate=today(),calendarSessions=[],calendarActivities=[],isSignup=false,rt=null,inviteToken=new URLSearchParams(location.search).get('invite');
+let db=null,user=null,profile=null,students=[],selected=null,detail={sessions:[],activities:[],payments:[],privateNotes:null},detailPanel='sessions',studentPanel='sessions',calendarMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),calendarSelectedDate=new Date().toLocaleDateString('en-CA'),calendarSessions=[],calendarActivities=[],isSignup=false,rt=null,inviteToken=new URLSearchParams(location.search).get('invite');
 const AUTH_ALIAS_DOMAIN='users.vpd.invalid';
 const normaliseUsername=value=>String(value||'').trim().toLowerCase();
 const validUsername=value=>/^[a-z0-9][a-z0-9._-]{2,23}$/.test(value);
