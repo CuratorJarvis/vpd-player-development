@@ -55,6 +55,106 @@ function authMode(signup){isSignup=signup;$('authTitle').textContent=signup?'Cre
 $('authSwitch').onclick=()=>authMode(!isSignup);$('authUsername').addEventListener('input',()=>{const pos=$('authUsername').selectionStart;$('authUsername').value=normaliseUsername($('authUsername').value);$('authUsername').setSelectionRange(pos,pos)});$('authForm').addEventListener('submit',async e=>{e.preventDefault();const username=normaliseUsername($('authUsername').value),password=$('authPassword').value;if(!validUsername(username)){notice($('authNotice'),'Use 3–24 characters: lowercase letters, numbers, dots, underscores or hyphens. Start with a letter or number.','warning');return}try{$('authSubmit').disabled=true;$('authSubmit').innerHTML='<span class="spinner"></span>';if(isSignup){const {data,error}=await db.auth.signUp({email:authAliasFor(username),password,options:{data:{full_name:$('authName').value.trim(),username}}});if(error)throw error;if(!data.session){notice($('authNotice'),'Username signup is not ready yet. The Supabase project administrator must turn OFF email confirmation in Authentication → Sign In / Providers → Email, then try again. No verification email can be delivered for a username-only account.','warning')}else{user=data.user;await afterAuth()}}else{const {data,error}=await db.auth.signInWithPassword({email:authAliasFor(username),password});if(error)throw error;user=data.user;await afterAuth()}}catch(err){const rawCode=err.code||err.error_code||'';const rawMessage=String(err.message||'');const message=(rawCode==='email_provider_disabled'||/email signups are disabled/i.test(rawMessage))?'Supabase Email sign-in must stay ENABLED for VPD username accounts. In Supabase: Authentication → Sign In / Providers → Email: turn the Email provider ON, then turn Confirm email OFF. Save and retry. You do not need to enter or receive an email address.':(/already registered|duplicate key|unique constraint/i.test(rawMessage)?'That username is already in use. Choose another one.':(/invalid login credentials/i.test(rawMessage)?'Username or password is incorrect.':rawMessage));notice($('authNotice'),esc(message),'warning')}finally{$('authSubmit').disabled=false;$('authSubmit').textContent=isSignup?'Create account':'Sign in'}});
 $('signOutBtn').onclick=signOut;$('coachBootstrapBtn').onclick=showCoachBootstrap;async function signOut(){if(rt){await db.removeChannel(rt);rt=null}await db.auth.signOut();user=null;profile=null;students=[];selected=null;recoveryPromptCheckedFor=null;showOnly('authView');authMode(false)}
 async function afterAuth(){const {data,error}=await db.from('profiles').select('*').eq('id',user.id).single();if(error)throw error;profile=data;$('usernameChip').textContent=profile.username?'@'+profile.username:'';if(profile.role==='coach'){await loadCoach();showOnly('coachView')}else{const {data:s,error:se}=await db.from('students').select('*').eq('user_id',user.id).maybeSingle();if(se)throw se;if(!s){$('pendingUsername').textContent=profile.username?'@'+profile.username:'';showOnly('pendingView')}else{selected=s;await loadStudent();showOnly('studentView');subscribeRealtime()}}if(inviteToken&&profile.role==='student'){showInviteClaim()}await ensureRecoveryCodeProtection()}
+
+function presentRecoveryCode(code,description){
+ if(typeof code!=='string'||!/^[a-f0-9]{64}$/i.test(code)){toast('The recovery code could not be created. Please try again.');return}
+ recoveryCodeAwaitingSave=true;
+ const html='<div class="notice warning"><b>Save this code now.</b><br>'+esc(description||'This code can be used once to reset your password. It will not be shown again after you close this screen.')+'</div>'+
+ '<div class="invite-box" style="font-size:14px;letter-spacing:.5px;text-align:center;user-select:all"><code id="recoveryCodeValue">'+esc(code)+'</code></div>'+
+ '<button type="button" class="btn full" id="copyRecoveryCodeBtn" style="margin-top:10px">Copy recovery code</button>'+
+ '<button type="button" class="btn primary full" id="recoveryCodeSavedBtn" style="margin-top:9px">I have saved my recovery code</button>'+
+ '<p class="tiny muted">Keep it private and store it somewhere separate from your password. Anyone with this code can reset your account password.</p>';
+ openModal('Save your recovery code',html);
+ $('modalClose').classList.add('hidden');
+ $('copyRecoveryCodeBtn').onclick=async()=>{
+  try{await navigator.clipboard.writeText(code);toast('Recovery code copied')}
+  catch{toast('Select the code above and copy it manually')}
+ };
+ $('recoveryCodeValue').onclick=()=>{
+  const range=document.createRange();range.selectNodeContents($('recoveryCodeValue'));
+  const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+ };
+ $('recoveryCodeSavedBtn').onclick=()=>{
+  recoveryCodeAwaitingSave=false;
+  $('modalClose').classList.remove('hidden');
+  closeModal();
+  toast('Recovery code saved');
+ };
+}
+async function createMyRecoveryCode(){
+ const {data,error}=await db.rpc('vpd_create_recovery_code');
+ if(error){toast(error.message);return}
+ presentRecoveryCode(data,'This replaces any previous recovery code. The old code stops working immediately.');
+}
+async function createStudentRecoveryCode(){
+ if(!selected?.user_id){toast('This player does not have a linked VPD account yet.');return}
+ const {data,error}=await db.rpc('vpd_create_student_recovery_code',{p_student_id:selected.id});
+ if(error){toast(error.message);return}
+ presentRecoveryCode(data,'Send this one-time code privately to the player. It replaces their previous recovery code. They must enter their existing VPD username, this code and a new password on the Forgot password screen.');
+}
+function showRecoveryCodeSetupPrompt(){
+ const html='<p>Your VPD account currently has no recovery code. Generate one now so you can reset your password later without an email address.</p>'+
+ '<div class="notice warning">The code is shown only once. Save it in a password manager or another secure place.</div>'+
+ '<button type="button" id="generateMyRecoveryCodeBtn" class="btn primary full">Generate recovery code</button>'+
+ '<p class="tiny muted">You can also regenerate it later from your Profile page.</p>';
+ openModal('Protect your VPD account',html);
+ $('generateMyRecoveryCodeBtn').onclick=async()=>{
+  const button=$('generateMyRecoveryCodeBtn');button.disabled=true;button.textContent='Generating…';
+  try{await createMyRecoveryCode()}finally{button.disabled=false;button.textContent='Generate recovery code'}
+ };
+}
+async function ensureRecoveryCodeProtection(){
+ if(!user||recoveryPromptCheckedFor===user.id)return;
+ recoveryPromptCheckedFor=user.id;
+ const {data,error}=await db.rpc('vpd_has_recovery_code');
+ if(error){console.warn('VPD could not check recovery-code setup:',error.message);return}
+ if(data===false)showRecoveryCodeSetupPrompt();
+}
+function showForgotPasswordForm(){
+ const html='<p>Enter your VPD username, the one-time recovery code you saved, and a new password.</p>'+
+ '<div class="notice">No email address is required. A recovery code can be used only once.</div>'+
+ '<form id="forgotPasswordForm">'+
+ '<div class="field"><label>VPD USERNAME</label><input name="username" required minlength="3" maxlength="24" autocomplete="username" autocapitalize="none" value="'+esc($('authUsername').value||'')+'"></div>'+
+ '<div class="field"><label>RECOVERY CODE</label><input name="recovery_code" required maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste your 64-character recovery code"></div>'+
+ '<div class="field"><label>NEW PASSWORD</label><input name="new_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"></div>'+
+ '<div class="field"><label>CONFIRM NEW PASSWORD</label><input name="confirm_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></div>'+
+ '<div id="forgotPasswordNotice"></div><button type="submit" id="forgotPasswordSubmit" class="btn primary full">Reset password</button></form>'+
+ '<p class="tiny muted">Lost your recovery code? Ask your coach to issue a new one. If you are the coach, use the recovery code you saved when setting up your account.</p>';
+ openModal('Recover your VPD account',html);
+ $('forgotPasswordForm').onsubmit=async event=>{
+  event.preventDefault();
+  const form=Object.fromEntries(new FormData(event.currentTarget));
+  const username=normaliseUsername(form.username);
+  const code=String(form.recovery_code||'').trim().toLowerCase();
+  if(form.new_password!==form.confirm_password){notice($('forgotPasswordNotice'),'The new passwords do not match.','warning');return}
+  if(!validUsername(username)||!/^[a-f0-9]{64}$/.test(code)||String(form.new_password).length<8||String(form.new_password).length>128){
+   notice($('forgotPasswordNotice'),'Check your username, recovery code and password length.','warning');return;
+  }
+  const button=$('forgotPasswordSubmit');button.disabled=true;button.innerHTML='<span class="spinner"></span>';
+  try{
+   const response=await fetch(CFG.supabaseUrl+'/functions/v1/vpd-account-recovery',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','apikey':CFG.supabaseAnonKey},
+    body:JSON.stringify({username,recovery_code:code,new_password:form.new_password})
+   });
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok||result.success!==true){
+    notice($('forgotPasswordNotice'),esc(result.message||'The password could not be reset. Check your details or ask your coach for a new recovery code.'),'warning');
+    return;
+   }
+   closeModal();
+   showOnly('authView');authMode(false);
+   $('authUsername').value=username;$('authPassword').value='';
+   notice($('authNotice'),esc(result.message||'Password updated. Sign in with your new password.'),'success');
+  }catch(error){
+   notice($('forgotPasswordNotice'),'Account recovery could not connect. Check your internet connection and try again.','warning');
+  }finally{
+   button.disabled=false;button.textContent='Reset password';
+  }
+ };
+}
+$('forgotPasswordBtn').onclick=showForgotPasswordForm;
+
 async function init(){
  if(!configured){showOnly('setupView');return}
  db=createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
