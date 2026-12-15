@@ -20,3 +20,8 @@ The configured Supabase project already has the username migration applied. For 
 ## Coach player creation
 
 Player records are created through `public.vpd_create_student(...)`, an authenticated RPC. Its private `SECURITY DEFINER` implementation derives the coach ID from `auth.uid()` and verifies `profiles.role = 'coach'`. The public wrapper is `SECURITY INVOKER`. Direct `INSERT` on `public.students` is revoked from `authenticated`, so callers cannot select or spoof a coach ID.
+
+
+## One-account-per-player linking
+
+The `students.user_id` field is a single UUID and has a unique constraint, so a student row stores at most one linked account and an account can link to at most one player. Invitations are also limited to one active, unclaimed link per player by a partial unique index on `student_invites(student_id) WHERE claimed_at IS NULL AND revoked_at IS NULL`. The coach-only invite RPC revokes previous pending links before creating a replacement. Claiming locks the player row, re-checks the invite, and rejects an already-linked player. These rules are enforced by Postgres, not just the browser.
