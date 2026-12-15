@@ -96,10 +96,14 @@ create table if not exists public.student_invites (
   token_hash text not null unique,
   expires_at timestamptz not null default (now() + interval '7 days'),
   claimed_at timestamptz,
+  revoked_at timestamptz,
   claimed_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now()
 );
 create index if not exists invites_student_idx on public.student_invites(student_id);
+create unique index if not exists student_invites_one_active_per_student_uidx
+  on public.student_invites(student_id)
+  where claimed_at is null and revoked_at is null;
 create index if not exists student_invites_coach_id_idx on public.student_invites(coach_id);
 create index if not exists student_invites_claimed_by_idx on public.student_invites(claimed_by) where claimed_by is not null;
 
