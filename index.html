@@ -267,7 +267,7 @@ function showForgotPasswordForm(){
  '<div class="field"><label>NEW PASSWORD</label><input name="new_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"></div>'+
  '<div class="field"><label>CONFIRM NEW PASSWORD</label><input name="confirm_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></div>'+
  '<div id="forgotPasswordNotice"></div><button type="submit" id="forgotPasswordSubmit" class="btn primary full">Reset password</button></form>'+
- '<p class="tiny muted">Lost your recovery code? Ask your coach to issue a new one. If you are the coach, use the recovery code you saved when setting up your account.</p>';
+ '<p class="tiny muted">Forgot your username or lost your recovery code? Contact the VPD administrator. They can look up your username and issue a temporary password.</p>';
  openModal('Recover your VPD account',html);
  $('forgotPasswordForm').onsubmit=async event=>{
   event.preventDefault();
