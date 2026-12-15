@@ -15,3 +15,8 @@ Invitations now use SHA-256 hashes of random, one-time tokens. The raw token is 
 ## Migration
 
 The configured Supabase project already has the username migration applied. For a fresh project, run `schema.sql` first and then `username-auth-migration.sql`. The latter adds unique usernames, adjusts the user-creation trigger and changes invite claiming to token-only validation.
+
+
+## Coach player creation
+
+Player records are created through `public.vpd_create_student(...)`, an authenticated RPC. Its private `SECURITY DEFINER` implementation derives the coach ID from `auth.uid()` and verifies `profiles.role = 'coach'`. The public wrapper is `SECURITY INVOKER`. Direct `INSERT` on `public.students` is revoked from `authenticated`, so callers cannot select or spoof a coach ID.
