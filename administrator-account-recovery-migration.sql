@@ -100,3 +100,8 @@ returns boolean language sql security invoker set search_path = ''
 as $$ select private.vpd_clear_admin_password_change(p_user_id); $$;
 revoke all on function public.vpd_clear_admin_password_change(uuid) from public,anon,authenticated;
 grant execute on function public.vpd_clear_admin_password_change(uuid) to service_role;
+
+-- The administrator console is the only route for restoring another
+-- account's password. Users may still generate their own recovery codes.
+revoke all on function public.vpd_create_student_recovery_code(uuid) from public, anon, authenticated;
+revoke all on function private.vpd_create_student_recovery_code(uuid) from public, anon, authenticated;
