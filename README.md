@@ -26,9 +26,9 @@ The `vpd-admin-account-management` Edge Function requires a valid user JWT and i
 
 ## Account recovery
 
-On first sign-in, each user is prompted to generate a 64-character one-time recovery code. The raw code is shown once; only its SHA-256 hash is stored. Users should save it in a password manager or another secure place. The **Forgot password?** link on the sign-in page accepts the username, recovery code and a new password. A successful reset consumes that code; after signing in, the user should generate a fresh one from Profile.
+Users may optionally generate a 64-character one-time recovery code from Profile. The raw code is shown once; only its SHA-256 hash is stored. The **Forgot password?** link accepts the username, recovery code and a new password. A successful reset consumes that code. This is an optional self-service fallback; users are not forced to generate a code when signing in.
 
-If a student loses their code, the coach can open that player's profile and choose **Reset student login** to issue a replacement. This invalidates any previous code. Coaches must keep their own recovery code safe; a forgotten coach password with a lost recovery code requires an account-owner-assisted reset in Supabase Auth.
+The primary recovery route is the administrator console. The administrator can look up usernames, search by account holder or linked player, and issue a temporary password for any coach or student. The user must choose a new password at their next sign-in. If the administrator account itself is locked out, the project owner must restore it through Supabase Auth or the project database.
 
 Password changes are carried out by the `vpd-account-recovery` Edge Function using the server-side Auth Admin API. Its secret key is never included in the GitHub Pages app. The function validates the public app origin, validates and reserves the one-time code, updates the password, and marks the code as used.
 
