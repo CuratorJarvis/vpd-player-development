@@ -25,7 +25,7 @@ The coach creates a private one-time invitation link for a player and sends it d
 
 ## Database setup
 
-For a fresh Supabase project, run `schema.sql`, then `username-auth-migration.sql`, then `coach-session-privacy-migration.sql`. The configured VPD project has already had all three applied. Do not rerun the privacy migration on the live project: it moves existing session observations before removing the old shared column.
+For a fresh Supabase project, run `schema.sql`, then `username-auth-migration.sql`, then `coach-session-privacy-migration.sql`, then `calendar-migration.sql`. The configured VPD project has already had all four applied. Do not rerun the privacy migration on the live project: it moves existing session observations before removing the old shared column.
 
 The migration adds unique usernames, removes mandatory email fields from player/invite records, makes account creation require a username, and switches invitation claims to token-only verification.
 
