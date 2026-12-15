@@ -14,6 +14,10 @@ Supabase Auth's password API currently requires an email or phone identifier. VP
 
 The coach creates a private one-time invitation link for a player and sends it directly to them (for example, by message). A player profile can be linked to exactly one VPD account, and a VPD account can be linked to only one player. Only one active invite exists per player: generating a replacement revokes any earlier unused link. Links expire after seven days and can be claimed once. If a claimed link is opened again, VPD shows an explanatory popup and removes the used token before returning to the normal sign-in flow. Invitations are not automatically emailed.
 
+## Calendar
+
+VPD includes a shared in-app calendar. Coaches can schedule, reschedule and cancel sessions for any player, and mark sessions completed. Students see only their own sessions and activity due dates. The calendar reads directly from the same Supabase `sessions` and `activities` records used elsewhere in VPD; no separate Google account or duplicate event store is required.
+
 ## Deploy
 
 1. GitHub Pages: Settings → Pages → Deploy from a branch → `main` → `/(root)`.
