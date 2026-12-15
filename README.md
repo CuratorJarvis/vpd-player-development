@@ -8,7 +8,7 @@ VPD does not ask users for a real email address or phone number. Users create a 
 
 Supabase Auth's password API currently requires an email or phone identifier. VPD privately maps each username to a non-deliverable internal alias under `users.vpd.invalid`. This alias is not a mailbox, is never shown in the app and is not a contact address.
 
-**Required Supabase setting:** Authentication → Sign In / Providers → Email → turn OFF **Confirm email**. The internal alias cannot receive confirmation or reset messages. VPD therefore does not offer email password resets; forgotten passwords require administrator-assisted account recovery.
+**Required Supabase setting:** Authentication → Sign In / Providers → Email → turn OFF **Confirm email**. The internal alias cannot receive confirmation or reset messages. VPD uses one-time recovery codes instead of email-based password resets.
 
 ## Invitations
 
@@ -18,6 +18,14 @@ The coach creates a private one-time invitation link for a player and sends it d
 
 VPD includes a shared in-app calendar. Coaches can schedule, reschedule and cancel sessions for any player, and mark sessions completed. Students see only their own sessions and activity due dates. The calendar reads directly from the same Supabase `sessions` and `activities` records used elsewhere in VPD; no separate Google account or duplicate event store is required.
 
+## Account recovery
+
+On first sign-in, each user is prompted to generate a 64-character one-time recovery code. The raw code is shown once; only its SHA-256 hash is stored. Users should save it in a password manager or another secure place. The **Forgot password?** link on the sign-in page accepts the username, recovery code and a new password. A successful reset consumes that code; after signing in, the user should generate a fresh one from Profile.
+
+If a student loses their code, the coach can open that player's profile and choose **Reset student login** to issue a replacement. This invalidates any previous code. Coaches must keep their own recovery code safe; a forgotten coach password with a lost recovery code requires an account-owner-assisted reset in Supabase Auth.
+
+Password changes are carried out by the `vpd-account-recovery` Edge Function using the server-side Auth Admin API. Its secret key is never included in the GitHub Pages app. The function validates the public app origin, validates and reserves the one-time code, updates the password, and marks the code as used.
+
 ## Deploy
 
 1. GitHub Pages: Settings → Pages → Deploy from a branch → `main` → `/(root)`.
@@ -25,11 +33,12 @@ VPD includes a shared in-app calendar. Coaches can schedule, reschedule and canc
 3. Supabase → Authentication → URL Configuration → set Site URL and Redirect URL to `https://curatorjarvis.github.io/vpd-player-development/`.
 4. Open VPD and create the coach account using a username, full name and strong password.
 5. On the pending-access screen choose **I'm the coach · first-time setup**. Copy the SQL and run it in Supabase SQL Editor, then sign out and sign in again.
-6. Add players and send their private invitation links.
+6. Deploy `supabase/functions/vpd-account-recovery/index.ts` as the `vpd-account-recovery` Edge Function with JWT verification disabled (the function validates the publishable key and recovery code itself). Supabase supplies the server-side secret key to the function environment automatically.
+7. Add players and send their private invitation links.
 
 ## Database setup
 
-For a fresh Supabase project, run `schema.sql`, then `username-auth-migration.sql`, then `coach-session-privacy-migration.sql`, then `calendar-migration.sql`. The configured VPD project has already had all four applied. Do not rerun the privacy migration on the live project: it moves existing session observations before removing the old shared column.
+For a fresh Supabase project, run `schema.sql`, then `username-auth-migration.sql`, then `coach-session-privacy-migration.sql`, then `calendar-migration.sql`, then `account-recovery-migration.sql`. The configured VPD project has already had all five applied. Do not rerun the privacy migration on the live project: it moves existing session observations before removing the old shared column.
 
 The migration adds unique usernames, removes mandatory email fields from player/invite records, makes account creation require a username, and switches invitation claims to token-only verification.
 
